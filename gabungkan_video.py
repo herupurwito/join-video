@@ -23,6 +23,7 @@ VIDEO_EXTENSIONS = {
     ".wmv",
 }
 OUTPUT_NAME = "hasil_gabungan.mp4"
+TEMP_OUTPUT_PREFIX = ".hasil-gabungan-"
 
 
 class MergeCancelled(Exception):
@@ -144,11 +145,30 @@ class VideoMerger:
         if self.folder is None:
             return
 
+        stale_temps = [
+            path
+            for path in self.folder.iterdir()
+            if path.is_file()
+            and path.name.startswith(TEMP_OUTPUT_PREFIX)
+            and path.suffix.casefold() == ".mp4"
+        ]
+        for stale_temp in stale_temps:
+            try:
+                stale_temp.unlink()
+                self.write_log("Membersihkan file sementara lama: " + stale_temp.name)
+            except OSError as error:
+                self.write_log(
+                    "Tidak dapat membersihkan file sementara {}: {}".format(
+                        stale_temp.name, error
+                    )
+                )
+
         videos = sorted(
             (
                 path
                 for path in self.folder.iterdir()
                 if path.is_file() and path.suffix.casefold() in VIDEO_EXTENSIONS
+                and not path.name.startswith(TEMP_OUTPUT_PREFIX)
             ),
             key=natural_sort_key,
         )
@@ -303,7 +323,7 @@ class VideoMerger:
                 concat_file.writelines(concat_file_line(video) for video in videos)
 
             with tempfile.NamedTemporaryFile(
-                suffix=".mp4", prefix=".hasil-gabungan-", dir=self.folder, delete=False
+                suffix=".mp4", prefix=TEMP_OUTPUT_PREFIX, dir=self.folder, delete=False
             ) as output_file:
                 temp_output = Path(output_file.name)
 
